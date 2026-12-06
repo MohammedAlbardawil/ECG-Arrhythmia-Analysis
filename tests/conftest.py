@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import wfdb
 
 FS = 360.0
 
@@ -36,3 +37,32 @@ def synthetic_ecg(
 def clean_ecg() -> tuple[np.ndarray, np.ndarray, float]:
     x, r_peaks = synthetic_ecg()
     return x, r_peaks, FS
+
+
+@pytest.fixture
+def local_record(tmp_path):
+    """Write a synthetic two-lead WFDB record with annotations to a temp dir."""
+    x, r_peaks = synthetic_ecg(duration_s=10.0)
+    signals = np.column_stack([x, 0.5 * x])
+    wfdb.wrsamp(
+        "999",
+        fs=FS,
+        units=["mV", "mV"],
+        sig_name=["MLII", "V1"],
+        p_signal=signals,
+        fmt=["212", "212"],
+        write_dir=str(tmp_path),
+    )
+    # Mix of beats plus a non-beat rhythm annotation ("+") that must be dropped.
+    symbols = ["N"] * len(r_peaks)
+    symbols[3], symbols[5] = "V", "A"
+    samples = np.concatenate([[10], r_peaks])
+    wfdb.wrann(
+        "999",
+        "atr",
+        sample=samples,
+        symbol=["+", *symbols],
+        aux_note=["(N", *[""] * len(r_peaks)],
+        write_dir=str(tmp_path),
+    )
+    return tmp_path, x, r_peaks
