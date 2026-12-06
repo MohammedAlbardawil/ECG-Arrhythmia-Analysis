@@ -12,7 +12,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 | Step | Module | Status |
 |---|---|---|
 | 1. Data loading and preprocessing | `data.py`, `preprocessing.py` | Done |
-| 2. R-peak detection (Pan-Tompkins), validated against reference annotations | | Planned |
+| 2. R-peak detection (Pan-Tompkins), validated against reference annotations | `detection.py`, `evaluation.py` | Done |
 | 3. Beat segmentation and feature extraction (RR intervals, morphology, wavelets) | | Planned |
 | 4. Classification with an inter-patient split (DS1 train / DS2 test) | | Planned |
 | 5. Interactive dashboard (Streamlit) | | Planned |
@@ -40,15 +40,31 @@ ecg-download 100 105  # or specific ones
 from ecg_analysis.data import load_record
 from ecg_analysis.preprocessing import preprocess
 
-rec = load_record("105")              # downloads on first use
+rec = load_record("105")  # downloads on first use
 clean = preprocess(rec.signal, rec.fs)
 print(rec.duration_s, rec.class_counts())
 ```
 
-Regenerate the figure above:
+Detect R peaks and score them against the reference annotations:
+
+```python
+from ecg_analysis.detection import pan_tompkins
+from ecg_analysis.evaluation import evaluate_detection
+
+result = pan_tompkins(rec.signal, rec.fs)
+metrics = evaluate_detection(
+    rec.beat_samples, result.r_peaks, rec.fs, exclude_intervals=rec.vf_intervals
+)
+print(f"Se {metrics.sensitivity:.2%}, +P {metrics.positive_predictivity:.2%}")
+print(result.heart_rate_bpm.mean())
+```
+
+Reproduce the results and figures:
 
 ```bash
+python scripts/evaluate_detection.py   # writes results/detection_mitdb.csv
 python scripts/plot_preprocessing.py --record 105 --start 60 --seconds 10
+python scripts/plot_detection.py --record 108 --start 600 --seconds 8
 ```
 
 ## Methods
@@ -85,6 +101,38 @@ Applied in this order, all zero-phase so R-peak timing is preserved:
 Filters use mirrored padding over about three time constants of the slowest filter
 component, which avoids multi-second edge transients with SciPy's short default padding.
 
+### R-peak detection
+
+An offline implementation of Pan & Tompkins (1985): 5-15 Hz band-pass, five-point derivative,
+squaring, and 150 ms moving-window integration, followed by adaptive signal/noise thresholds.
+The decision rules from the paper are included: a 200 ms refractory period, T-wave
+discrimination by slope within 360 ms, search-back at a lower threshold when no beat appears
+for 166% of the average RR interval, and halved thresholds during irregular rhythm.
+All filters are zero-phase, so no delay compensation is needed. Each detection is then
+placed on the largest deflection of the 0.5-40 Hz ECG, which handles negative QRS complexes.
+
+One rule was added beyond the paper: if a detection is followed within 250 ms by a stronger
+and steeper complex, the first detection is treated as a P wave and replaced. Without it, the
+large P waves in record 108 caused 59% errors in that record.
+
+![Pan-Tompkins stages on record 108](docs/figures/pan_tompkins_stages.png)
+
+**Results on all 48 MIT-BIH records** (109,494 beats), scored per AAMI EC57: a detection
+matches a reference beat within 150 ms, and ventricular flutter episodes (record 207) are
+excluded.
+
+| | Sensitivity | Positive predictivity | Error rate | FP | FN |
+|---|---:|---:|---:|---:|---:|
+| This implementation | 99.62% | 99.76% | 0.63% | 265 | 420 |
+| Pan & Tompkins (1985), as published\* | 99.75% | 99.54% | 0.68% | 507 | 277 |
+
+\*Reported on 116,137 beats with their own scoring conventions, so the comparison is
+indicative rather than exact. Mean timing error of matched detections is 3.6 ms. Per-record results are in
+[`results/detection_mitdb.csv`](results/detection_mitdb.csv). The hardest records are 208
+(frequent wide, low-energy ventricular beats: Se 96.1%), 203 (multiform ventricular
+arrhythmia and noise) and 201. Detector settings were developed while looking at results on
+this database, so these figures are not a held-out estimate.
+
 ## Development
 
 ```bash
@@ -103,7 +151,10 @@ src/ecg_analysis/
     config.py         dataset constants: records, DS1/DS2 split, AAMI mapping
     data.py           download and load records (ecg-download CLI)
     preprocessing.py  filtering, baseline removal, normalization
-scripts/              figure-generation scripts
+    detection.py      Pan-Tompkins QRS detector
+    evaluation.py     beat matching and detection metrics (AAMI EC57)
+scripts/              evaluation and figure-generation scripts
+results/              evaluation outputs
 tests/                pytest suite
 docs/figures/         figures used in this README
 ```
@@ -114,6 +165,8 @@ docs/figures/         figures used in this README
   20(3):45-50, 2001.
 - Goldberger AL et al. PhysioBank, PhysioToolkit, and PhysioNet. *Circulation*
   101(23):e215-e220, 2000.
+- Pan J, Tompkins WJ. A real-time QRS detection algorithm. *IEEE Trans Biomed Eng*
+  BME-32(3):230-236, 1985.
 - de Chazal P, O'Dwyer M, Reilly RB. Automatic classification of heartbeats using ECG
   morphology and heartbeat interval features. *IEEE Trans Biomed Eng* 51(7):1196-1206, 2004.
 - ANSI/AAMI EC57: Testing and reporting performance results of cardiac rhythm and ST segment
