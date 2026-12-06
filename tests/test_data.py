@@ -73,6 +73,10 @@ class TestLoadRecord:
         with pytest.raises(ValueError, match="not in record"):
             load_record("999", data_dir=local_record[0], lead="V5", download=False)
 
+    def test_vf_intervals(self, local_record):
+        rec = load_record("999", data_dir=local_record[0], download=False)
+        assert rec.vf_intervals.shape == (0, 2)
+
     def test_missing_record_without_download(self, tmp_path):
         assert not record_is_downloaded("100", tmp_path)
         with pytest.raises(FileNotFoundError):
@@ -86,3 +90,13 @@ def test_physionet_record_100(tmp_path):
     assert rec.lead == "MLII"
     assert 60 <= len(rec.beat_samples) <= 90  # ~75 bpm over the first minute
     assert rec.class_counts()["N"] > 0
+
+
+def test_vf_interval_pairing():
+    from ecg_analysis.data import _vf_intervals
+
+    symbols = np.array(["N", "[", "!", "]", "N", "[", "!"])
+    samples = np.array([10, 100, 150, 200, 300, 400, 450])
+    np.testing.assert_array_equal(
+        _vf_intervals(symbols, samples, n_samples=1000), [[100, 201], [400, 1000]]
+    )
