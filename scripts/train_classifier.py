@@ -36,6 +36,8 @@ CONFIGS = {  # name: (model, feature set)
     "logreg_patient_relative": ("logreg", "patient_relative"),
     "hgb_raw": ("hgb", "raw"),
     "hgb_patient_relative": ("hgb", "patient_relative"),
+    "logreg_reference_relative": ("logreg", "reference_relative"),
+    "hgb_reference_relative": ("hgb", "reference_relative"),
 }
 
 

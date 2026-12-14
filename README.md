@@ -170,47 +170,60 @@ so S is expected to be the hardest class in the inter-patient setting.
 
 ### Classification
 
-**Protocol.** Train on DS1, test on DS2, so every test patient is unseen. Model choices were
-made with 5-fold cross-validation inside DS1, grouped by patient. DS2 was then used once, for
-the final numbers, and no choice was changed after seeing them. Classes N, S, V and F are
+**Protocol.** Train on DS1, test on DS2, so every test patient is unseen. Model choices are
+made with 5-fold cross-validation inside DS1, grouped by patient. Classes N, S, V and F are
 used; Q is dropped because DS1 has only 8 Q beats. Models use balanced class weights,
 because DS1 has about 50 N beats per S beat.
 
 **Models.** A regularised histogram gradient-boosting classifier (scikit-learn), against a
 logistic-regression baseline.
 
-**Patient-relative features.** Absolute RR intervals are dropped, since they describe the
-patient's heart rate rather than the beat. Every feature is also added in a per-patient
-normalised form, `(x - median) / IQR` over the record, and RR intervals are divided by the
-patient's mean RR. No labels are used, but the whole recording is, as in offline Holter
-analysis. In DS1 cross-validation this raised macro F1 from 0.48 to 0.60, and S sensitivity
-from 21% to 61%, so it was selected.
+**Features, in two rounds.**
+
+1. *Patient-relative.* Absolute RR intervals are dropped, since they describe the patient's
+   heart rate rather than the beat. Every feature is also added in a per-patient normalised
+   form, `(x - median) / IQR` over the record, and RR intervals are divided by the patient's
+   mean RR. No labels are used, but the whole recording is, as in offline Holter analysis.
+   In DS1 cross-validation this raised macro F1 from 0.48 to 0.60. DS2 was then used once:
+   this is the only **untouched** test result.
+2. *Reference-relative (current default).* The DS2 result showed that normalising over all
+   beats fails when ectopic beats are the majority (record 232, below). The median and IQR are
+   now taken over each patient's *reference beats* only: the non-premature beats, whose
+   previous RR is at or above the patient's median RR. The decision rule was fixed before
+   running: choose the quantile (0.25, 0.5 or 0.75) by DS1 cross-validation, and adopt it if
+   macro F1 does not drop by more than 0.01. Quantile 0.5 won, with macro F1 0.631 against
+   0.603. Because DS2 had already been seen, its result for this round is a **second look**,
+   not an independent test.
 
 **Results** (Se = sensitivity, +P = positive predictivity, in %):
 
 | Configuration | Stage | N Se / +P | S Se / +P | V Se / +P | F Se / +P | Macro F1 |
 |---|---|---|---|---|---|---:|
-| Gradient boosting, patient-relative (selected) | DS1 CV | 97.4 / 97.6 | 61.2 / 60.9 | 80.8 / 83.4 | 0.7 / 0.5 | 0.60 |
-| Gradient boosting, patient-relative (selected) | **DS2 test** | **96.8 / 95.8** | **19.9 / 26.6** | **93.1 / 89.1** | **2.1 / 3.7** | **0.53** |
-| Gradient boosting, raw features | DS2 test | 92.9 / 96.7 | 33.2 / 21.5 | 97.5 / 88.7 | 27.6 / 13.2 | 0.58 |
-| Logistic regression, patient-relative | DS2 test | 90.1 / 96.8 | 36.8 / 21.3 | 89.9 / 88.7 | 3.6 / 0.7 | 0.53 |
+| Gradient boosting, patient-relative | DS1 CV | 97.4 / 97.6 | 61.2 / 60.9 | 80.8 / 83.4 | 0.7 / 0.5 | 0.60 |
+| Gradient boosting, patient-relative | DS2, untouched | 96.8 / 95.8 | 19.9 / 26.6 | 93.1 / 89.1 | 2.1 / 3.7 | 0.53 |
+| **Gradient boosting, reference-relative (default)** | DS1 CV | 96.8 / 98.7 | 57.4 / 35.9 | 91.1 / 88.3 | 26.3 / 17.3 | **0.63** |
+| **Gradient boosting, reference-relative (default)** | DS2, second look | **95.7 / 95.9** | **18.0 / 17.9** | **97.1 / 87.9** | **10.1 / 24.2** | **0.55** |
+| Gradient boosting, raw features | DS2 | 92.9 / 96.7 | 33.2 / 21.5 | 97.5 / 88.7 | 27.6 / 13.2 | 0.58 |
+| Logistic regression, reference-relative | DS2 | 87.8 / 97.6 | 60.7 / 30.1 | 83.8 / 91.1 | 3.9 / 0.5 | 0.55 |
 
 ![DS2 confusion matrix](docs/figures/confusion_matrix.png)
 
 **Reading the results.**
 
-- **V beats generalise well** to unseen patients: 93% sensitivity, 89% positive predictivity.
-- **S beats do not.** The drop from 61% in cross-validation to 20% on DS2 comes almost
-  entirely from record 232. It holds 1,381 of DS2's 1,836 S beats, and its S beats outnumber
-  its normal beats (1,381 vs 397). Per-patient normalisation assumes the patient's typical beat
-  is normal, so in this record it makes S beats look normal, and only 2.5% are caught. On the
-  other DS2 records, as a diagnostic only, the selected model finds 73% of S beats with 25%
-  positive predictivity.
-- **The raw-feature model scores higher on DS2** (macro F1 0.58), but it was worse in DS1
-  cross-validation, and choosing it now would mean selecting on the test set. Both are
-  reported.
-- **F (fusion) beats are rarely recognised.** They are intermediate between N and V, few, and
-  concentrated in a couple of records; this is the weakest class in most inter-patient studies.
+- **V beats generalise well** to unseen patients. Reference beats raised V sensitivity on DS2
+  from 93% to 97%: patients with very frequent V beats are now scaled against their normal
+  beats rather than a normal/V mixture.
+- **S beats still do not generalise**, and reference beats did not fix this. Record 232 holds
+  1,381 of DS2's 1,836 S beats, and its S beats outnumber its normal beats (1,381 vs 397). With
+  the median-RR rule only 41% of its reference beats are normal, so its S beats are still
+  scaled to look normal and none are caught. A stricter rule (quantile 0.75) would give 87%
+  normal reference beats in this record, but DS1 cross-validation preferred 0.5, and switching
+  after seeing DS2 would be selecting on the test set. On the other DS2 records, as a
+  diagnostic only, the default model finds 73% of S beats with 18% positive predictivity.
+- **The raw-feature model still has the highest DS2 macro F1** (0.58), although it was the
+  worst in DS1 cross-validation. Both are reported; the default is not changed on DS2 evidence.
+- **F (fusion) beats remain the weakest class**, as in most inter-patient studies; reference
+  beats raised F from 2% to 10% sensitivity.
 
 For context, de Chazal et al. (2004) reported, on the same protocol, S Se 75.9 / +P 38.5 and
 V Se 77.7 / +P 81.9. Per-class metrics for every configuration are in
