@@ -15,7 +15,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 | 2. R-peak detection (Pan-Tompkins), validated against reference annotations | `detection.py`, `evaluation.py` | Done |
 | 3. Beat segmentation and feature extraction (RR intervals, morphology, wavelets) | `features.py` | Done |
 | 4. Classification with an inter-patient split (DS1 train / DS2 test) | `classification.py` | Done |
-| 5. Interactive dashboard (Streamlit) | | Planned |
+| 5. Interactive dashboard (Streamlit) | `pipeline.py`, `app/dashboard.py` | Done |
 
 ## Setup
 
@@ -229,6 +229,39 @@ For context, de Chazal et al. (2004) reported, on the same protocol, S Se 75.9 /
 V Se 77.7 / +P 81.9. Per-class metrics for every configuration are in
 [`results/classification_metrics.csv`](results/classification_metrics.csv).
 
+## Dashboard
+
+An interactive Streamlit app that runs the whole pipeline on any MIT-BIH record:
+preprocessing, R-peak detection, feature extraction and classification.
+
+```bash
+pip install -e ".[dashboard]"
+python scripts/build_features.py && python scripts/train_classifier.py   # once, to train the model
+streamlit run app/dashboard.py
+```
+
+![Dashboard, record 233](docs/figures/dashboard.png)
+
+- **Record picker.** Each record is labelled as DS1 (training), DS2 (test) or paced. Training
+  records carry a warning that agreement there is optimistic. The default, record 233, is a
+  test patient.
+- **Beats to classify.** *Detected* runs the full automatic pipeline, starting from the
+  Pan-Tompkins detections. *Annotated* uses the reference beat positions, as in the published
+  evaluation protocol.
+- **Headline numbers.** Beats analysed, median heart rate, number of abnormal (S/V/F) beats,
+  detection Se/+P against the annotations, and agreement with the reference labels.
+- **ECG view.** The filtered ECG with each beat coloured by predicted class. Red rings mark
+  disagreements with the reference label, and open diamonds mark reference beats the detector
+  missed. Hovering shows the confidence, reference label and heart rate. *Next S / V / F beat*
+  jumps to the next beat of that class.
+- **Heart-rate trend.** The whole record, with the current window shaded.
+- **Per-record evaluation.** Se/+P per class and the confusion matrix against the
+  cardiologists' labels.
+
+The logic lives in `ecg_analysis.pipeline.analyze_record`, which is unit-tested. The app only
+displays its output. Streamlit usage statistics are switched off in `.streamlit/config.toml`.
+This is a research prototype, not a medical device.
+
 ## Development
 
 ```bash
@@ -251,6 +284,8 @@ src/ecg_analysis/
     evaluation.py     beat matching and detection metrics (AAMI EC57)
     features.py       beat segmentation and feature extraction
     classification.py patient-relative features, models, inter-patient evaluation
+    pipeline.py       end-to-end analysis of one record (used by the dashboard)
+app/dashboard.py      Streamlit dashboard
 scripts/              evaluation and figure-generation scripts
 results/              evaluation outputs
 tests/                pytest suite
