@@ -1,0 +1,6 @@
+# Runtime dependencies (mirrors pyproject.toml). For development: pip install -e ".[dev]"
+numpy>=1.24
+scipy>=1.10
+pandas>=2.0
+wfdb>=6.0
+matplotlib>=3.7
