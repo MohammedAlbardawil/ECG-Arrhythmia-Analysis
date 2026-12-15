@@ -13,7 +13,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 |---|---|---|
 | 1. Data loading and preprocessing | `data.py`, `preprocessing.py` | Done |
 | 2. R-peak detection (Pan-Tompkins), validated against reference annotations | `detection.py`, `evaluation.py` | Done |
-| 3. Beat segmentation and feature extraction (RR intervals, morphology, wavelets) | | Planned |
+| 3. Beat segmentation and feature extraction (RR intervals, morphology, wavelets) | `features.py` | Done |
 | 4. Classification with an inter-patient split (DS1 train / DS2 test) | | Planned |
 | 5. Interactive dashboard (Streamlit) | | Planned |
 
@@ -59,10 +59,21 @@ print(f"Se {metrics.sensitivity:.2%}, +P {metrics.positive_predictivity:.2%}")
 print(result.heart_rate_bpm.mean())
 ```
 
+Extract beat features (one row per beat, AAMI label included):
+
+```python
+from ecg_analysis.features import record_features, feature_columns
+
+table = record_features(rec)
+X, y = table[feature_columns(table)], table["label"]
+```
+
 Reproduce the results and figures:
 
 ```bash
 python scripts/evaluate_detection.py   # writes results/detection_mitdb.csv
+python scripts/build_features.py       # writes data/features/mitdb_features.csv.gz
+python scripts/plot_features.py
 python scripts/plot_preprocessing.py --record 105 --start 60 --seconds 10
 python scripts/plot_detection.py --record 108 --start 600 --seconds 8
 ```
@@ -133,6 +144,28 @@ indicative rather than exact. Mean timing error of matched detections is 3.6 ms.
 arrhythmia and noise) and 201. Detector settings were developed while looking at results on
 this database, so these figures are not a held-out estimate.
 
+### Beat features
+
+Each annotated beat gets a 0.25 s / 0.40 s window around its R peak on the preprocessed ECG,
+and 38 features in four groups:
+
+| Group | Features | Why |
+|---|---|---|
+| RR intervals (7) | previous and next RR, local (last 10 beats) and 5-minute average RR, prematurity ratio, compensatory-pause ratio, local/global ratio | S and V beats come early; V beats are usually followed by a pause |
+| Morphology (13) | R amplitude, QRS max/min/peak-to-peak, estimated QRS width, QRS area and energy, T- and P-wave extremes, skewness, kurtosis | V beats are wide and abnormally shaped |
+| Wavelet (15) | Haar level-4 approximation coefficients of the window | compact description of the whole waveform |
+| Template similarity (3) | correlation, RMS difference and amplitude ratio against the record's median beat | adapts to each patient's own normal beat without labels |
+
+RR features use only past beats, except the next-RR interval itself. The first and last beat
+of each record are skipped because they lack a neighbour. The DS1/DS2 table has 100,645
+beats.
+
+![Feature distributions by class](docs/figures/feature_distributions.png)
+
+V beats separate well on prematurity, compensatory pause, QRS width and template
+correlation. S beats differ from N mainly in prematurity, and otherwise look like normal beats,
+so S is expected to be the hardest class in the inter-patient setting.
+
 ## Development
 
 ```bash
@@ -153,6 +186,7 @@ src/ecg_analysis/
     preprocessing.py  filtering, baseline removal, normalization
     detection.py      Pan-Tompkins QRS detector
     evaluation.py     beat matching and detection metrics (AAMI EC57)
+    features.py       beat segmentation and feature extraction
 scripts/              evaluation and figure-generation scripts
 results/              evaluation outputs
 tests/                pytest suite
@@ -169,6 +203,9 @@ docs/figures/         figures used in this README
   BME-32(3):230-236, 1985.
 - de Chazal P, O'Dwyer M, Reilly RB. Automatic classification of heartbeats using ECG
   morphology and heartbeat interval features. *IEEE Trans Biomed Eng* 51(7):1196-1206, 2004.
+- Mondéjar-Guerra V, Novo J, Rouco J, Penedo MG, Ortega M. Heartbeat classification fusing
+  temporal and morphological information of ECGs via ensemble of classifiers.
+  *Biomed Signal Process Control* 47:41-48, 2019.
 - ANSI/AAMI EC57: Testing and reporting performance results of cardiac rhythm and ST segment
   measurement algorithms.
 
