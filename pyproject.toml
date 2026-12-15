@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "ECG signal processing and arrhythmia classification on the MIT-BIH Arrhythmia Database."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
@@ -34,7 +34,7 @@ markers = ["network: tests that download data from PhysioNet (deselect with -m '
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "NPY"]
