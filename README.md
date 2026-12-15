@@ -19,7 +19,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 
 ## Setup
 
-Requires Python 3.10+.
+Requires Python 3.11+ (wfdb 6 needs it).
 
 ```bash
 python -m venv .venv
@@ -40,7 +40,7 @@ ecg-download 100 105  # or specific ones
 from ecg_analysis.data import load_record
 from ecg_analysis.preprocessing import preprocess
 
-rec = load_record("105")              # downloads on first use
+rec = load_record("105")  # downloads on first use
 clean = preprocess(rec.signal, rec.fs)
 print(rec.duration_s, rec.class_counts())
 ```
