@@ -70,3 +70,25 @@ def test_vf_interval_pairing():
     np.testing.assert_array_equal(
         _vf_intervals(symbols, samples, n_samples=1000), [[100, 201], [400, 1000]]
     )
+
+
+class TestDatabases:
+    def test_svdb_record_list(self):
+        assert len(config.SVDB_RECORDS) == 78
+        assert not set(config.SVDB_RECORDS) & set(config.ALL_RECORDS)
+        assert config.DATABASES["svdb"].default_lead == "ECG1"
+
+    def test_unknown_database(self, tmp_path):
+        with pytest.raises(ValueError, match="Unknown database"):
+            load_record("100", data_dir=tmp_path, database="nope", download=False)
+
+    def test_resampling_rescales_annotations(self, local_record):
+        data_dir, x, r_peaks = local_record
+        rec = load_record("999", data_dir=data_dir, download=False)
+        up = load_record("999", data_dir=data_dir, download=False, target_fs=2 * rec.fs)
+        assert up.fs == 2 * rec.fs
+        assert len(up.signal) == 2 * len(rec.signal)
+        np.testing.assert_array_equal(up.beat_samples, 2 * rec.beat_samples)
+        # The R peaks still sit on the signal maxima after resampling.
+        assert np.all(np.abs(up.signal[up.beat_samples] - rec.signal[rec.beat_samples]) < 0.1)
+        assert up.metadata["original_fs"] == rec.fs
