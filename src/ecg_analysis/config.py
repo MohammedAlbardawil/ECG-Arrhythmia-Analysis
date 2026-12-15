@@ -13,13 +13,15 @@ References
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 PHYSIONET_DB = "mitdb"
 SAMPLING_RATE_HZ = 360  # MIT-BIH records are sampled at 360 Hz.
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "mitdb"
+DATA_ROOT = PROJECT_ROOT / "data"
+DEFAULT_DATA_DIR = DATA_ROOT / "mitdb"
 
 # All 48 half-hour records in the database.
 ALL_RECORDS: tuple[str, ...] = (
@@ -59,3 +61,30 @@ MITBIH_TO_AAMI: dict[str, str] = {
     "F": "F",
     "/": "Q", "f": "Q", "Q": "Q",
 }  # fmt: skip
+
+# MIT-BIH Supraventricular Arrhythmia Database (Greenwald, 1990): 78 half-hour
+# two-lead Holter records sampled at 128 Hz, rich in supraventricular ectopy.
+# Used only as extra training data. Its leads are not specified ("ECG1",
+# "ECG2"); ECG1 is used. Beat labels use the same symbols as MIT-BIH.
+SVDB_RECORDS: tuple[str, ...] = tuple(
+    str(r)
+    for r in (
+        *range(800, 813), *range(820, 830), *range(840, 895),
+    )
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Database:
+    """A PhysioNet database this project can load."""
+
+    name: str
+    records: tuple[str, ...]
+    default_lead: str
+    fs: float
+
+
+DATABASES: dict[str, Database] = {
+    "mitdb": Database("mitdb", ALL_RECORDS, "MLII", 360.0),
+    "svdb": Database("svdb", SVDB_RECORDS, "ECG1", 128.0),
+}

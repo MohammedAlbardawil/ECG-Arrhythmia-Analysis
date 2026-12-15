@@ -220,11 +220,23 @@ def cross_validate_by_patient(
     y: np.ndarray,
     groups: np.ndarray,
     n_splits: int = 5,
+    extra_X: pd.DataFrame | None = None,
+    extra_y: np.ndarray | None = None,
 ) -> ClassificationReport:
-    """Patient-grouped K-fold cross-validation; confusion matrices are pooled over folds."""
+    """Patient-grouped K-fold cross-validation; confusion matrices are pooled over folds.
+
+    ``extra_X``/``extra_y`` (e.g. another database) are added to every training
+    fold and never scored, so the result stays comparable with plain CV on X.
+    """
+    if (extra_X is None) != (extra_y is None):
+        raise ValueError("extra_X and extra_y must be given together")
     total: ClassificationReport | None = None
     for train_idx, test_idx in GroupKFold(n_splits=n_splits).split(X, y, groups):
-        fold_model = clone(model).fit(X.iloc[train_idx], y[train_idx])
+        X_fit, y_fit = X.iloc[train_idx], y[train_idx]
+        if extra_X is not None:
+            X_fit = pd.concat([X_fit, extra_X[X.columns]], ignore_index=True)
+            y_fit = np.concatenate([y_fit, extra_y])
+        fold_model = clone(model).fit(X_fit, y_fit)
         report = ClassificationReport.from_predictions(
             y[test_idx], fold_model.predict(X.iloc[test_idx])
         )

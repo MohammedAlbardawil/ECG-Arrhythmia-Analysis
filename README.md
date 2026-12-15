@@ -34,6 +34,13 @@ ecg-download          # all records
 ecg-download 100 105  # or specific ones
 ```
 
+Optionally, the MIT-BIH Supraventricular Arrhythmia Database (78 records, about 55 MB) into
+`data/svdb/`, used only for the extra-training-data experiment below:
+
+```bash
+ecg-download --database svdb
+```
+
 ## Usage
 
 ```python
@@ -76,6 +83,7 @@ python scripts/build_features.py       # writes data/features/mitdb_features.csv
 python scripts/plot_features.py
 python scripts/train_classifier.py     # writes results/classification_metrics.csv, models/
 python scripts/plot_confusion.py
+python scripts/build_features.py --database svdb && python scripts/svdb_experiment.py
 python scripts/plot_preprocessing.py --record 105 --start 60 --seconds 10
 python scripts/plot_detection.py --record 108 --start 600 --seconds 8
 ```
@@ -228,6 +236,38 @@ logistic-regression baseline.
 For context, de Chazal et al. (2004) reported, on the same protocol, S Se 75.9 / +P 38.5 and
 V Se 77.7 / +P 81.9. Per-class metrics for every configuration are in
 [`results/classification_metrics.csv`](results/classification_metrics.csv).
+
+### Attempts to improve S-beat detection (negative results)
+
+Each attempt was judged by a rule fixed before running it: DS1 cross-validation (grouped by
+patient, default model) must raise macro F1 by at least 0.01 without lowering V F1 by more
+than 0.02. Baseline: macro F1 0.631, S F1 0.441, V F1 0.897. None passed, so the default model
+is unchanged.
+
+| Attempt | DS1 CV macro F1 | Change | Adopted |
+|---|---:|---:|:---:|
+| P-wave features (P amplitude, PR interval, P/template correlation) | 0.633 | +0.002 | no |
+| Rhythm context (previous RR against the last 1 and 3 beats) | 0.636 | +0.005 | no |
+| P-wave and rhythm context together | 0.634 | +0.003 | no |
+| RR irregularity (CV and RMSSD of the last 10 beats) | 0.634 | +0.003 | no |
+| **Extra training data: all 78 SVDB records** | **0.586** | **-0.045** | no |
+
+**Extra training data.** The MIT-BIH Supraventricular Arrhythmia Database (SVDB) has 78
+half-hour records with 12,194 S beats, against 943 in DS1. Its records are sampled at 128 Hz
+and resampled to 360 Hz with a polyphase filter; lead ECG1 is used and labels map to the
+same AAMI classes. SVDB was added to every training fold, and only DS1 patients were scored
+([`scripts/svdb_experiment.py`](scripts/svdb_experiment.py),
+[`results/svdb_experiment.csv`](results/svdb_experiment.csv)). S sensitivity rose (57% to
+64%) but S positive predictivity fell (36% to 24%), and F F1 fell from 0.21 to 0.14. In a
+follow-up check, down-weighting SVDB helped steadily (macro F1 0.594 at 25% of the training
+weight, 0.610 at 10%) yet stayed below training on DS1 alone, so the extra data hurts here.
+Likely causes: SVDB's leads are unspecified (ECG1 is not MLII), and its 128 Hz sampling blurs
+QRS morphology, so its beats look different from MIT-BIH beats to a morphology-based model.
+As a check only, DS2 macro F1 with SVDB was 0.519, against 0.551 without it.
+
+The remaining S errors come from a few patients: S beats in long runs (record 209), aberrant
+S beats that look like V (201), junctional beats that are not premature (124), and false S
+calls during atrial fibrillation (201, 203, 207). These need more than beat-level features.
 
 ## Dashboard
 

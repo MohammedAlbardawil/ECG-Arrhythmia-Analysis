@@ -172,3 +172,25 @@ def test_load_feature_table_filters_q(tmp_path):
     table = load_feature_table(path)
     assert set(table["label"]) <= set(CLASSES)
     assert len(table) == 1199
+
+
+def test_cross_validation_with_extra_training_data(monkeypatch):
+    """Extra data joins every training fold but is never scored."""
+    X, y, g = split_xy(_toy_table())
+    Xe, ye, _ = split_xy(_toy_table(n_records=3, seed=1))
+    sizes = []
+
+    class Spy:
+        def fit(self, X_fit, y_fit):
+            sizes.append(len(y_fit))
+            return self
+
+        def predict(self, X_pred):
+            return np.full(len(X_pred), "N")
+
+    monkeypatch.setattr("ecg_analysis.classification.clone", lambda m: m)
+    report = cross_validate_by_patient(Spy(), X, y, g, n_splits=3, extra_X=Xe, extra_y=ye)
+    assert report.n == len(y)
+    assert sum(sizes) == 2 * len(y) + 3 * len(ye)
+    with pytest.raises(ValueError, match="together"):
+        cross_validate_by_patient(Spy(), X, y, g, extra_X=Xe)
