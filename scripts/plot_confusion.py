@@ -4,7 +4,7 @@ Cells are coloured by row percentage (share of each true class) on a
 single-hue sequential scale and labelled with the percentage and beat count.
 
 Usage:
-    python scripts/plot_confusion.py --config hgb_patient_relative
+    python scripts/plot_confusion.py --config hgb_reference_relative
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ TEXT_DARK, TEXT_LIGHT = "#222222", "#ffffff"
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--config", default="hgb_patient_relative")
+    parser.add_argument("--config", default="hgb_reference_relative")
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--out", type=Path, default=Path("docs/figures/confusion_matrix.png"))
     args = parser.parse_args()

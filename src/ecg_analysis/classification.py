@@ -15,6 +15,12 @@ Protocol
   relative to the patient's own distribution (median and IQR over the record).
   This uses no labels but does use the whole recording, as in offline Holter
   analysis. In DS1 cross-validation it raised macro F1 from 0.48 to 0.60.
+* Reference beats (default feature set, ``reference_relative``): the
+  per-patient median and IQR are taken over the patient's non-premature beats
+  only (previous RR at or above the patient's median), not over all beats.
+  Normal sinus beats are not premature, so the reference stays normal even
+  when ectopic beats are the majority. Chosen by DS1 cross-validation
+  (macro F1 0.603 -> 0.631, reference quantile 0.5 out of 0.25 / 0.5 / 0.75).
 
 Metrics follow AAMI EC57 / the heartbeat-classification literature: per-class
 sensitivity (Se, recall), positive predictivity (+P, precision) and false
@@ -41,7 +47,9 @@ from ecg_analysis.features import feature_columns
 
 CLASSES: tuple[str, ...] = ("N", "S", "V", "F")
 ABSOLUTE_RR = ("pre_rr", "post_rr", "local_rr", "global_rr")
-FEATURE_SETS = ("raw", "patient_relative")
+FEATURE_SETS = ("raw", "patient_relative", "reference_relative")
+DEFAULT_FEATURE_SET = "reference_relative"
+REFERENCE_QUANTILE = 0.5
 
 
 def load_feature_table(path: Path | str) -> pd.DataFrame:
@@ -50,24 +58,43 @@ def load_feature_table(path: Path | str) -> pd.DataFrame:
     return table[table["label"].isin(CLASSES)].reset_index(drop=True)
 
 
-def patient_normalize(features: pd.DataFrame, groups: np.ndarray) -> pd.DataFrame:
+def patient_normalize(
+    features: pd.DataFrame, groups: np.ndarray, reference: np.ndarray | None = None
+) -> pd.DataFrame:
     """Robust per-patient scaling: ``(x - median) / IQR`` within each group (record).
 
-    Label-free. Features with zero IQR in a record are only centred.
+    Label-free. If ``reference`` (boolean mask) is given, the median and IQR are
+    computed over the reference beats of each group only, and applied to all of
+    its beats. Features with zero IQR in a record are only centred.
     """
-    grouped = features.groupby(groups)
+    if reference is None:
+        basis = features
+    else:
+        basis = features.where(pd.Series(np.asarray(reference), index=features.index), axis=0)
+    grouped = basis.groupby(groups)
     median = grouped.transform("median")
     iqr = grouped.transform(lambda c: c.quantile(0.75) - c.quantile(0.25))
     return ((features - median) / iqr.where(iqr > 0, 1.0)).add_suffix("_pn")
 
 
-def design_matrix(table: pd.DataFrame, feature_set: str = "patient_relative") -> pd.DataFrame:
+def reference_beats(
+    pre_rr: pd.Series, groups: np.ndarray, quantile: float = REFERENCE_QUANTILE
+) -> np.ndarray:
+    """Non-premature beats: previous RR at or above the patient's ``quantile`` of RR."""
+    threshold = pre_rr.groupby(groups).transform(lambda c: c.quantile(quantile))
+    return (pre_rr >= threshold).to_numpy()
+
+
+def design_matrix(table: pd.DataFrame, feature_set: str = DEFAULT_FEATURE_SET) -> pd.DataFrame:
     """Model inputs for a feature table.
 
     * ``raw`` - the 38 features from :mod:`ecg_analysis.features`.
     * ``patient_relative`` - raw features without absolute RR intervals, plus
-      every raw feature normalised per patient, plus RR intervals divided by
-      the patient's mean RR.
+      every raw feature normalised per patient over all beats, plus RR
+      intervals divided by the patient's mean RR.
+    * ``reference_relative`` - as ``patient_relative``, but normalised against
+      the patient's non-premature (reference) beats, with RR intervals divided
+      by the reference beats' median RR.
     """
     if feature_set not in FEATURE_SETS:
         raise ValueError(f"Unknown feature set {feature_set!r}; expected one of {FEATURE_SETS}")
@@ -75,16 +102,25 @@ def design_matrix(table: pd.DataFrame, feature_set: str = "patient_relative") ->
     if feature_set == "raw":
         return raw
     groups = table["record"].to_numpy()
-    mean_rr = raw["pre_rr"].groupby(groups).transform("mean")
-    rr_relative = raw[list(ABSOLUTE_RR)].div(mean_rr, axis=0).add_suffix("_rel")
+    if feature_set == "patient_relative":
+        reference = None
+        rr_scale = raw["pre_rr"].groupby(groups).transform("mean")
+    else:
+        reference = reference_beats(raw["pre_rr"], groups)
+        rr_scale = raw["pre_rr"].where(reference).groupby(groups).transform("median")
+    rr_relative = raw[list(ABSOLUTE_RR)].div(rr_scale, axis=0).add_suffix("_rel")
     return pd.concat(
-        [raw.drop(columns=list(ABSOLUTE_RR)), patient_normalize(raw, groups), rr_relative],
+        [
+            raw.drop(columns=list(ABSOLUTE_RR)),
+            patient_normalize(raw, groups, reference),
+            rr_relative,
+        ],
         axis=1,
     )
 
 
 def split_xy(
-    table: pd.DataFrame, feature_set: str = "patient_relative"
+    table: pd.DataFrame, feature_set: str = DEFAULT_FEATURE_SET
 ) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
     """Model inputs, labels and patient groups (record IDs) of a feature table."""
     return (

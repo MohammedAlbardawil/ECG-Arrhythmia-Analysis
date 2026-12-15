@@ -13,6 +13,7 @@ from ecg_analysis.classification import (
     load_feature_table,
     make_model,
     patient_normalize,
+    reference_beats,
     split_xy,
 )
 
@@ -87,6 +88,33 @@ class TestFeatureSets:
     def test_constant_feature_is_only_centred(self):
         out = patient_normalize(pd.DataFrame({"a": [5.0, 5.0]}), np.array(["x", "x"]))
         np.testing.assert_allclose(out["a_pn"], 0.0)
+
+    def test_reference_beats_are_the_non_premature_half(self):
+        pre_rr = pd.Series([0.6, 0.6, 0.6, 1.0, 1.0, 1.0])
+        groups = np.array(["x"] * 6)
+        np.testing.assert_array_equal(
+            reference_beats(pre_rr, groups), [False, False, False, True, True, True]
+        )
+
+    def test_reference_normalisation_ignores_ectopic_majority(self):
+        # 6 ectopic beats (value 5) outnumber 4 normal beats (value 1). Normalising
+        # over all beats centres on the ectopic value; over the reference beats,
+        # on the normal one.
+        x = pd.DataFrame({"a": [5.0] * 6 + [1.0] * 4})
+        groups = np.array(["x"] * 10)
+        reference = np.array([False] * 6 + [True] * 4)
+        all_beats = patient_normalize(x, groups)["a_pn"].to_numpy()
+        ref_based = patient_normalize(x, groups, reference)["a_pn"].to_numpy()
+        np.testing.assert_allclose(all_beats[:6], 0.0)
+        np.testing.assert_allclose(ref_based[6:], 0.0)
+        assert np.all(ref_based[:6] > 0)
+
+    @pytest.mark.parametrize("feature_set", ["patient_relative", "reference_relative"])
+    def test_relative_sets_share_columns(self, feature_set):
+        table = _toy_table()
+        assert list(design_matrix(table, feature_set).columns) == list(
+            design_matrix(table, "patient_relative").columns
+        )
 
     def test_patient_relative_drops_absolute_rr(self):
         table = _toy_table()
