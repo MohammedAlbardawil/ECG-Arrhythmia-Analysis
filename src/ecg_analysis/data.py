@@ -43,6 +43,10 @@ class ECGRecord:
         Sample indices of annotated beats (R-peak locations).
     beat_symbols:
         Original MIT-BIH annotation symbol for each beat.
+    vf_intervals:
+        ``(n, 2)`` array of ``[start, end)`` sample ranges of ventricular
+        flutter/fibrillation, marked by ``[`` and ``]`` annotations. AAMI EC57
+        excludes these from QRS-detection scoring.
     """
 
     name: str
@@ -51,6 +55,7 @@ class ECGRecord:
     lead: str
     beat_samples: np.ndarray
     beat_symbols: np.ndarray
+    vf_intervals: np.ndarray = field(default_factory=lambda: np.empty((0, 2), dtype=np.int64))
     metadata: dict = field(default_factory=dict)
 
     @property
@@ -69,6 +74,24 @@ class ECGRecord:
     def class_counts(self) -> dict[str, int]:
         labels = self.aami_labels
         return {c: int(np.sum(labels == c)) for c in AAMI_CLASSES}
+
+
+def _vf_intervals(symbols: np.ndarray, samples: np.ndarray, n_samples: int) -> np.ndarray:
+    """Pair ``[`` (VF onset) and ``]`` (VF end) annotations into sample ranges.
+
+    An episode still open at the end of the signal runs to the last sample.
+    """
+    intervals: list[tuple[int, int]] = []
+    start: int | None = None
+    for sym, sample in zip(symbols, samples, strict=True):
+        if sym == "[" and start is None:
+            start = int(sample)
+        elif sym == "]" and start is not None:
+            intervals.append((start, int(sample) + 1))
+            start = None
+    if start is not None:
+        intervals.append((start, n_samples))
+    return np.array(intervals, dtype=np.int64).reshape(-1, 2)
 
 
 def record_is_downloaded(record: str, data_dir: Path = DEFAULT_DATA_DIR) -> bool:
@@ -160,6 +183,7 @@ def load_record(
         lead=lead,
         beat_samples=samples[is_beat],
         beat_symbols=symbols[is_beat],
+        vf_intervals=_vf_intervals(symbols, samples, len(signal)),
         metadata={"units": meta.signals[0].units, "comments": list(meta.comments)},
     )
 
