@@ -14,7 +14,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 | 1. Data loading and preprocessing | `data.py`, `preprocessing.py` | Done |
 | 2. R-peak detection (Pan-Tompkins), validated against reference annotations | `detection.py`, `evaluation.py` | Done |
 | 3. Beat segmentation and feature extraction (RR intervals, morphology, wavelets) | `features.py` | Done |
-| 4. Classification with an inter-patient split (DS1 train / DS2 test) | | Planned |
+| 4. Classification with an inter-patient split (DS1 train / DS2 test) | `classification.py` | Done |
 | 5. Interactive dashboard (Streamlit) | | Planned |
 
 ## Setup
@@ -74,6 +74,8 @@ Reproduce the results and figures:
 python scripts/evaluate_detection.py   # writes results/detection_mitdb.csv
 python scripts/build_features.py       # writes data/features/mitdb_features.csv.gz
 python scripts/plot_features.py
+python scripts/train_classifier.py     # writes results/classification_metrics.csv, models/
+python scripts/plot_confusion.py
 python scripts/plot_preprocessing.py --record 105 --start 60 --seconds 10
 python scripts/plot_detection.py --record 108 --start 600 --seconds 8
 ```
@@ -166,6 +168,54 @@ V beats separate well on prematurity, compensatory pause, QRS width and template
 correlation. S beats differ from N mainly in prematurity, and otherwise look like normal beats,
 so S is expected to be the hardest class in the inter-patient setting.
 
+### Classification
+
+**Protocol.** Train on DS1, test on DS2, so every test patient is unseen. Model choices were
+made with 5-fold cross-validation inside DS1, grouped by patient. DS2 was then used once, for
+the final numbers, and no choice was changed after seeing them. Classes N, S, V and F are
+used; Q is dropped because DS1 has only 8 Q beats. Models use balanced class weights,
+because DS1 has about 50 N beats per S beat.
+
+**Models.** A regularised histogram gradient-boosting classifier (scikit-learn), against a
+logistic-regression baseline.
+
+**Patient-relative features.** Absolute RR intervals are dropped, since they describe the
+patient's heart rate rather than the beat. Every feature is also added in a per-patient
+normalised form, `(x - median) / IQR` over the record, and RR intervals are divided by the
+patient's mean RR. No labels are used, but the whole recording is, as in offline Holter
+analysis. In DS1 cross-validation this raised macro F1 from 0.48 to 0.60, and S sensitivity
+from 21% to 61%, so it was selected.
+
+**Results** (Se = sensitivity, +P = positive predictivity, in %):
+
+| Configuration | Stage | N Se / +P | S Se / +P | V Se / +P | F Se / +P | Macro F1 |
+|---|---|---|---|---|---|---:|
+| Gradient boosting, patient-relative (selected) | DS1 CV | 97.4 / 97.6 | 61.2 / 60.9 | 80.8 / 83.4 | 0.7 / 0.5 | 0.60 |
+| Gradient boosting, patient-relative (selected) | **DS2 test** | **96.8 / 95.8** | **19.9 / 26.6** | **93.1 / 89.1** | **2.1 / 3.7** | **0.53** |
+| Gradient boosting, raw features | DS2 test | 92.9 / 96.7 | 33.2 / 21.5 | 97.5 / 88.7 | 27.6 / 13.2 | 0.58 |
+| Logistic regression, patient-relative | DS2 test | 90.1 / 96.8 | 36.8 / 21.3 | 89.9 / 88.7 | 3.6 / 0.7 | 0.53 |
+
+![DS2 confusion matrix](docs/figures/confusion_matrix.png)
+
+**Reading the results.**
+
+- **V beats generalise well** to unseen patients: 93% sensitivity, 89% positive predictivity.
+- **S beats do not.** The drop from 61% in cross-validation to 20% on DS2 comes almost
+  entirely from record 232. It holds 1,381 of DS2's 1,836 S beats, and its S beats outnumber
+  its normal beats (1,381 vs 397). Per-patient normalisation assumes the patient's typical beat
+  is normal, so in this record it makes S beats look normal, and only 2.5% are caught. On the
+  other DS2 records, as a diagnostic only, the selected model finds 73% of S beats with 25%
+  positive predictivity.
+- **The raw-feature model scores higher on DS2** (macro F1 0.58), but it was worse in DS1
+  cross-validation, and choosing it now would mean selecting on the test set. Both are
+  reported.
+- **F (fusion) beats are rarely recognised.** They are intermediate between N and V, few, and
+  concentrated in a couple of records; this is the weakest class in most inter-patient studies.
+
+For context, de Chazal et al. (2004) reported, on the same protocol, S Se 75.9 / +P 38.5 and
+V Se 77.7 / +P 81.9. Per-class metrics for every configuration are in
+[`results/classification_metrics.csv`](results/classification_metrics.csv).
+
 ## Development
 
 ```bash
@@ -187,6 +237,7 @@ src/ecg_analysis/
     detection.py      Pan-Tompkins QRS detector
     evaluation.py     beat matching and detection metrics (AAMI EC57)
     features.py       beat segmentation and feature extraction
+    classification.py patient-relative features, models, inter-patient evaluation
 scripts/              evaluation and figure-generation scripts
 results/              evaluation outputs
 tests/                pytest suite
