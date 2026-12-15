@@ -19,7 +19,7 @@ heartbeats into the five AAMI EC57 classes, with a dashboard for visualization.
 
 ## Setup
 
-Requires Python 3.10+.
+Requires Python 3.11+ (wfdb 6 needs it).
 
 ```bash
 python -m venv .venv
