@@ -140,3 +140,74 @@ def analyze_record(
         }
     )
     return RecordAnalysis(rec, clean, beat_source, beats, detection, missed)
+
+
+MISSED, EXTRA = "missed", "none"
+
+
+def end_to_end_confusion(analysis: RecordAnalysis) -> pd.DataFrame:
+    """Confusion matrix of a whole run, counting detection errors as classification errors.
+
+    Rows are the reference class (N/S/V/F) plus ``"none"`` for detections with no
+    reference beat; columns are the predicted class plus ``"missed"`` for reference
+    beats with no classified detection (missed by the detector, or too close to
+    the record's edge for a feature window). Reference Q beats and everything
+    inside ventricular flutter/fibrillation episodes are left out, as in the
+    detection evaluation.
+    """
+    rec = analysis.record
+    rows, cols = [*CLASSES, EXTRA], [*CLASSES, MISSED]
+    confusion = pd.DataFrame(0, index=rows, columns=cols, dtype=np.int64)
+
+    def outside_vf(samples: np.ndarray) -> np.ndarray:
+        keep = np.ones(len(samples), dtype=bool)
+        for start, end in rec.vf_intervals:
+            keep &= (samples < start) | (samples > end)
+        return keep
+
+    ref_samples = rec.beat_samples
+    ref_labels = np.array([MITBIH_TO_AAMI[s] for s in rec.beat_symbols], dtype=object)
+    peaks = analysis.beats["sample"].to_numpy()
+    predicted = analysis.beats["predicted"].to_numpy()
+
+    tolerance = int(round(AAMI_MATCH_TOLERANCE_S * rec.fs))
+    ref_idx, peak_idx = match_beats(ref_samples, peaks, tolerance)
+    for r, p in zip(ref_idx, peak_idx, strict=True):
+        if ref_labels[r] in CLASSES and outside_vf(ref_samples[[r]])[0]:
+            confusion.loc[ref_labels[r], predicted[p]] += 1
+
+    ref_unmatched = np.setdiff1d(np.arange(len(ref_samples)), ref_idx)
+    ref_unmatched = ref_unmatched[outside_vf(ref_samples[ref_unmatched])]
+    for label in ref_labels[ref_unmatched]:
+        if label in CLASSES:
+            confusion.loc[label, MISSED] += 1
+
+    peak_unmatched = np.setdiff1d(np.arange(len(peaks)), peak_idx)
+    peak_unmatched = peak_unmatched[outside_vf(peaks[peak_unmatched])]
+    for label in predicted[peak_unmatched]:
+        confusion.loc[EXTRA, label] += 1
+    return confusion
+
+
+def end_to_end_metrics(confusion: pd.DataFrame) -> pd.DataFrame:
+    """Per-class sensitivity, positive predictivity and F1 from :func:`end_to_end_confusion`.
+
+    Missed beats lower sensitivity; extra detections lower positive predictivity.
+    """
+    correct = np.diag(confusion.loc[list(CLASSES), list(CLASSES)]).astype(float)
+    reference = confusion.loc[list(CLASSES)].sum(axis=1).to_numpy()
+    predicted = confusion[list(CLASSES)].sum(axis=0).to_numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        se = np.where(reference > 0, correct / reference, np.nan)
+        ppv = np.where(predicted > 0, correct / predicted, np.nan)
+        f1 = np.where(se + ppv > 0, 2 * se * ppv / (se + ppv), 0.0)
+    return pd.DataFrame(
+        {
+            "beats": reference.astype(int),
+            "missed": confusion.loc[list(CLASSES), MISSED].to_numpy(),
+            "sensitivity": se,
+            "positive_predictivity": ppv,
+            "f1": f1,
+        },
+        index=pd.Index(CLASSES, name="class"),
+    )

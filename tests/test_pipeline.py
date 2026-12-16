@@ -5,6 +5,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import pandas as pd
 import pytest
 
 from ecg_analysis.classification import CLASSES, design_matrix, make_model
@@ -97,3 +98,46 @@ def test_dashboard_renders(monkeypatch):
     app.button[1].click().run()  # "Next V beat"
     assert not app.exception
     assert app.session_state["start_s"] > 0
+
+
+def _scored_analysis(beat_samples, beat_symbols, peaks, predicted, vf=()):
+    from ecg_analysis.data import ECGRecord
+    from ecg_analysis.pipeline import RecordAnalysis
+
+    rec = ECGRecord(
+        name="t",
+        signal=np.zeros(10_000),
+        fs=360.0,
+        lead="MLII",
+        beat_samples=np.asarray(beat_samples),
+        beat_symbols=np.asarray(beat_symbols),
+        vf_intervals=np.asarray(vf, dtype=np.int64).reshape(-1, 2),
+        metadata={},
+    )
+    beats = pd.DataFrame({"sample": np.asarray(peaks), "predicted": np.asarray(predicted)})
+    return RecordAnalysis(rec, rec.signal, "detected", beats, None, np.array([]))
+
+
+def test_end_to_end_confusion_counts_detection_errors():
+    from ecg_analysis.pipeline import end_to_end_confusion, end_to_end_metrics
+
+    analysis = _scored_analysis(
+        beat_samples=[1000, 2000, 3000, 4000, 6400],
+        beat_symbols=["N", "A", "V", "Q", "V"],  # V at 3000 is missed; Q is not scored
+        peaks=[1003, 2010, 4001, 5000, 6500],  # 5000 is an extra detection
+        predicted=["N", "N", "N", "V", "V"],
+        vf=[(6000, 7000)],  # beat and detection inside VF are ignored
+    )
+    confusion = end_to_end_confusion(analysis)
+    assert confusion.loc["N", "N"] == 1
+    assert confusion.loc["S", "N"] == 1
+    assert confusion.loc["V", "missed"] == 1
+    assert confusion.loc["none", "V"] == 1
+    assert confusion.to_numpy().sum() == 4
+
+    metrics = end_to_end_metrics(confusion)
+    assert metrics.loc["N", "sensitivity"] == 1.0
+    assert metrics.loc["N", "positive_predictivity"] == 0.5  # one of two N calls is an S beat
+    assert metrics.loc["V", "sensitivity"] == 0.0  # the missed V counts against sensitivity
+    assert metrics.loc["V", "positive_predictivity"] == 0.0  # the extra detection counts too
+    assert metrics.loc["V", "missed"] == 1
