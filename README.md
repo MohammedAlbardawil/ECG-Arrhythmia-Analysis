@@ -251,6 +251,7 @@ is unchanged.
 | P-wave and rhythm context together | 0.634 | +0.003 | no |
 | RR irregularity (CV and RMSSD of the last 10 beats) | 0.634 | +0.003 | no |
 | **Extra training data: all 78 SVDB records** | **0.586** | **-0.045** | no |
+| Two-stage rhythm-context model (neighbours' predictions, 3 beats each side) | 0.569 | -0.062 | no |
 
 **Extra training data.** The MIT-BIH Supraventricular Arrhythmia Database (SVDB) has 78
 half-hour records with 12,194 S beats, against 943 in DS1. Its records are sampled at 128 Hz
@@ -265,9 +266,21 @@ Likely causes: SVDB's leads are unspecified (ECG1 is not MLII), and its 128 Hz s
 QRS morphology, so its beats look different from MIT-BIH beats to a morphology-based model.
 As a check only, DS2 macro F1 with SVDB was 0.519, against 0.551 without it.
 
+**Rhythm-context model.** A second model sees the first model's class probabilities and RR
+intervals for the 3 beats before and after each beat, aiming at S beats in runs and false S
+calls during atrial fibrillation. Its training inputs are out-of-fold, so no patient sees its own
+labels ([`scripts/context_experiment.py`](scripts/context_experiment.py)). S sensitivity rose
+(57% to 60%) but S positive predictivity fell (36% to 28%), and F beats collapsed (F1 0.21 to
+0.02): 372 of DS1's 414 F beats come from one patient (record 208), and the context lets the
+model memorise that patient. V F1 rose slightly (0.897 to 0.905).
+
+With 22 training patients, richer features and models learn those patients rather than S beats
+in general, so S-beat tuning stops here.
+
 The remaining S errors come from a few patients: S beats in long runs (record 209), aberrant
 S beats that look like V (201), junctional beats that are not premature (124), and false S
-calls during atrial fibrillation (201, 203, 207). These need more than beat-level features.
+calls during atrial fibrillation (201, 203, 207). Fixing them needs more varied training patients
+than DS1 has, not more modelling.
 
 ## Dashboard
 
