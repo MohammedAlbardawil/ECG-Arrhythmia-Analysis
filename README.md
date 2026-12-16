@@ -83,6 +83,7 @@ python scripts/build_features.py       # writes data/features/mitdb_features.csv
 python scripts/plot_features.py
 python scripts/train_classifier.py     # writes results/classification_metrics.csv, models/
 python scripts/plot_confusion.py
+python scripts/evaluate_end_to_end.py # writes results/end_to_end_ds2*.csv
 python scripts/build_features.py --database svdb && python scripts/svdb_experiment.py
 python scripts/plot_preprocessing.py --record 105 --start 60 --seconds 10
 python scripts/plot_detection.py --record 108 --start 600 --seconds 8
@@ -236,6 +237,35 @@ logistic-regression baseline.
 For context, de Chazal et al. (2004) reported, on the same protocol, S Se 75.9 / +P 38.5 and
 V Se 77.7 / +P 81.9. Per-class metrics for every configuration are in
 [`results/classification_metrics.csv`](results/classification_metrics.csv).
+
+### End-to-end evaluation (detected beats)
+
+The protocol above classifies the cardiologists' beat positions. In real use, and in the
+dashboard, the classifier only sees our own Pan-Tompkins detections. Here the DS1-trained
+default model is run that way on DS2 ([`scripts/evaluate_end_to_end.py`](scripts/evaluate_end_to_end.py)).
+Scoring follows AAMI EC57: a missed reference beat counts against sensitivity for its
+class, and an extra detection counts against positive predictivity for the class it is given.
+Q beats and VF episodes are left out. The same scoring is applied to the annotated beats, so
+the gap is the cost of detection. The annotated macro F1 here (0.550) differs from the table
+above (0.551) because 44 beats too close to a record's edge now count as missed.
+
+| Beats | N Se / +P | S Se / +P | V Se / +P | F Se / +P | Macro F1 |
+|---|---|---|---|---|---:|
+| Annotated positions | 95.6 / 95.9 | 18.0 / 17.9 | 97.0 / 87.7 | 10.1 / 24.4 | 0.550 |
+| **Detected (end to end)** | **95.3 / 95.9** | **17.1 / 16.5** | **96.7 / 86.3** | **10.6 / 24.1** | **0.546** |
+
+- **Detection costs little.** Of 49,705 scored reference beats, 132 were missed (0.27%), and
+  there were 94 extra detections (0.19%).
+- **But the errors land on the abnormal classes.** 91 of the 94 extra detections were called S
+  or V, most likely because a noise spike matches no normal-beat template. This
+  lowers V +P from 87.7% to 86.3%. Record 105 (heavy noise) produced 40 of the extra detections.
+- **Classification remains the bottleneck**, not detection: S sensitivity is 18% either way.
+- Records with only a few V beats (123 and 234, 3 each) swing by up to 0.2 in V F1 from a single
+  missed beat, so per-record numbers there are not meaningful.
+
+Per-class results and confusion matrices are in
+[`results/end_to_end_ds2.csv`](results/end_to_end_ds2.csv), with per-record numbers in
+[`results/end_to_end_ds2_records.csv`](results/end_to_end_ds2_records.csv).
 
 ### Attempts to improve S-beat detection (negative results)
 

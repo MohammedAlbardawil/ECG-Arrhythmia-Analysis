@@ -1,0 +1,9 @@
+beat_source,class,beats,missed,sensitivity,positive_predictivity,f1,extra_detections,macro_f1
+annotated,N,44259,41,0.9557,0.9594,0.9575,0,0.5500
+annotated,S,1837,1,0.1796,0.1787,0.1792,0,0.5500
+annotated,V,3221,2,0.9699,0.8765,0.9209,0,0.5500
+annotated,F,388,0,0.1005,0.2437,0.1423,0,0.5500
+detected,N,44259,78,0.9534,0.9593,0.9563,94,0.5459
+detected,S,1837,18,0.1709,0.1652,0.1680,94,0.5459
+detected,V,3221,33,0.9668,0.8633,0.9121,94,0.5459
+detected,F,388,3,0.1057,0.2412,0.1470,94,0.5459
