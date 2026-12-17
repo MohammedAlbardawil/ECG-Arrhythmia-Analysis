@@ -26,3 +26,26 @@ jobs:
           ruff format --check .
       - name: Test (offline)
         run: pytest -m "not network"
+
+  docker:
+    # Builds the dashboard image (downloads MIT-BIH from PhysioNet and trains the
+    # model) and checks that the app starts and passes its health check.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t ecg-dashboard .
+      - name: Start container
+        run: docker run -d --name ecg -p 8501:8501 ecg-dashboard
+      - name: Wait for healthy
+        run: |
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' ecg)
+            echo "health: $status"
+            [ "$status" = healthy ] && exit 0
+            sleep 3
+          done
+          docker logs ecg
+          exit 1
+      - name: Health endpoint
+        run: curl --fail --silent http://localhost:8501/_stcore/health

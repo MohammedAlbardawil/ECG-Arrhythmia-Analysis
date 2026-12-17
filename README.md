@@ -41,6 +41,8 @@ Optionally, the MIT-BIH Supraventricular Arrhythmia Database (78 records, about 
 ecg-download --database svdb
 ```
 
+Data goes to `data/<database>/` in the checkout; set `ECG_DATA_ROOT` to use another directory.
+
 ## Usage
 
 ```python
@@ -324,6 +326,22 @@ streamlit run app/dashboard.py
 ```
 
 ![Dashboard, record 233](docs/figures/dashboard.png)
+
+### Run with Docker
+
+The image contains everything: the package, the 48 MIT-BIH records and the trained default
+model, so it needs no Python setup and runs offline.
+
+```bash
+docker build -t ecg-dashboard .
+docker run --rm -p 8501:8501 ecg-dashboard
+```
+
+Then open http://localhost:8501. The build downloads the database from PhysioNet (about
+90 MB) and trains the model on DS1, which takes a few minutes; the trained model reproduces
+the results above exactly. The app runs as a non-root user, has a health check
+(`/_stcore/health`) and works with networking disabled (`--network none`). CI builds the image and checks that it
+starts healthy.
 
 - **Record picker.** Each record is labelled as DS1 (training), DS2 (test) or paced. Training
   records carry a warning that agreement there is optimistic. The default, record 233, is a

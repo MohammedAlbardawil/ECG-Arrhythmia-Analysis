@@ -12,7 +12,7 @@ Outputs:
 Run scripts/build_features.py first.
 
 Usage:
-    python scripts/train_classifier.py
+    python scripts/train_classifier.py [--configs hgb_reference_relative ...]
 """
 
 from __future__ import annotations
@@ -67,6 +67,13 @@ def main() -> None:
     )
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--models", type=Path, default=Path("models"))
+    parser.add_argument(
+        "--configs",
+        nargs="+",
+        choices=list(CONFIGS),
+        default=list(CONFIGS),
+        help="Configurations to run (default: all)",
+    )
     args = parser.parse_args()
 
     table = load_feature_table(args.features)
@@ -75,7 +82,8 @@ def main() -> None:
     args.models.mkdir(parents=True, exist_ok=True)
 
     rows = []
-    for config, (model_name, feature_set) in CONFIGS.items():
+    for config in args.configs:
+        model_name, feature_set = CONFIGS[config]
         start = time.perf_counter()
         X_train, y_train, g_train = split_xy(train, feature_set)
         X_test, y_test, _ = split_xy(test, feature_set)
