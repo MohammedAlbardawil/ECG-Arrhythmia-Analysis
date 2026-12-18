@@ -13,6 +13,7 @@ References
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,7 +21,9 @@ PHYSIONET_DB = "mitdb"
 SAMPLING_RATE_HZ = 360  # MIT-BIH records are sampled at 360 Hz.
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_ROOT = PROJECT_ROOT / "data"
+# Downloaded databases live in data/<database>/ of the checkout. Set ECG_DATA_ROOT
+# to use another location (e.g. when the package is installed, not run from a checkout).
+DATA_ROOT = Path(os.environ.get("ECG_DATA_ROOT", PROJECT_ROOT / "data"))
 DEFAULT_DATA_DIR = DATA_ROOT / "mitdb"
 
 # All 48 half-hour records in the database.
