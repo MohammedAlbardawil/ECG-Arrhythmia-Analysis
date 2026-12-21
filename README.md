@@ -412,3 +412,11 @@ docs/figures/         figures used in this README
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## AI Assistance & Project Development
+
+This project was developed by Mohammed Albardawil with the assistance of AI-powered coding tools (Claude Code).
+
+I was responsible for defining the project objectives, selecting the technical approach, making development decisions, reviewing the generated code, and evaluating the results.
+
+AI assistance was used to support coding, debugging, and workflow development. All project decisions and final implementations were reviewed and approved by me.
