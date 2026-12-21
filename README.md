@@ -409,14 +409,21 @@ docs/figures/         figures used in this README
 - ANSI/AAMI EC57: Testing and reporting performance results of cardiac rhythm and ST segment
   measurement algorithms.
 
+## AI Assistance & Project Development
+
+This project was developed by Mohammed Albardawil with the assistance of an AI coding tool
+(Claude Code).
+
+I was responsible for defining the project objectives, choosing between the technical
+approaches proposed, making the development decisions (what to build next, which experiments
+to run, which results to adopt and when to stop), reviewing the work and evaluating the
+results. Every change was approved by me before it was merged.
+
+Claude Code wrote most of the code, tests and documentation, ran the experiments, and proposed
+the methods and evaluation protocol for my approval. Every change went through a pull request
+with automated tests (CI), and commits written with AI assistance are marked in the history as
+co-authored by Claude.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-## AI Assistance & Project Development
-
-This project was developed by Mohammed Albardawil with the assistance of AI-powered coding tools (Claude Code).
-
-I was responsible for defining the project objectives, selecting the technical approach, making development decisions, reviewing the generated code, and evaluating the results.
-
-AI assistance was used to support coding, debugging, and workflow development. All project decisions and final implementations were reviewed and approved by me.
